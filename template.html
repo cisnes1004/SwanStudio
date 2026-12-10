@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>시스네의 방송 레이더</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3f0;color:#182839;font:15px/1.6 'Malgun Gothic',sans-serif}header{background:#192941;color:#faf7ef;padding:36px max(5vw,calc((100vw - 1180px)/2)) 44px;border-bottom:5px solid #b8bbec}.brand{font:600 13px Georgia,serif;color:#c9c9ed;letter-spacing:.16em}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.075em;line-height:1.15;margin:18px 0 12px}#stamp{color:#d3dcea;font-size:13px}main{max-width:1220px;padding:24px 20px;margin:auto}nav{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}button,summary{cursor:pointer}button{background:white;border:1px solid #cbd1d4;color:#304052;border-radius:24px;padding:9px 18px;font-weight:700}button[aria-pressed=true]{background:#1d334a;color:white}#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article,details.status{background:#fff;padding:22px;border-radius:14px;border:1px solid #d8dcdf}h2{font-size:21px;margin:4px 0;letter-spacing:-.055em}.src{color:#53658b;font-size:12px;font-weight:bold}p{color:#53606c;font-size:13px;margin:4px 0 14px}.row{display:grid;grid-template-columns:22px 1fr;gap:9px;padding:11px 0;border-top:1px solid #e5e9eb}.num{color:#747e95;font:italic 18px Georgia}.row a{color:#182d50;text-decoration:none}.row a:hover{text-decoration:underline}.row strong{overflow-wrap:anywhere}.desc{display:block;color:#5c6975;font-size:12px}.alt{font-size:13px}.empty{padding:14px;background:#f3f5f8;border-radius:8px;color:#546475;font-size:13px}.warn{color:#8a4621;font-size:13px}summary{font-size:14px;font-weight:bold}.status section{margin-top:8px}.status a{color:#394f74}article details{margin-top:8px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #8465c4}@media(max-width:740px){#grid{grid-template-columns:1fr}main{padding:14px}header{padding:28px 18px}article{padding:17px}} 
+</style><header><div class="brand">SWAN / BROADCAST INTELLIGENCE</div><h1>시스네의 방송 레이더</h1><div id="stamp"></div></header><main><noscript><!--STATIC--></noscript><label for="day">리포트 날짜　</label><select id="day" style="padding:9px;margin-bottom:14px;font:inherit"></select><details class="status"><summary id="health"></summary><div id="sources"></div></details><nav aria-label="플랫폼 선택"></nav><div id="grid"></div></main><script>
+const reports=/*PAYLOAD*/null;
+function el(tag,value,cls){const n=document.createElement(tag);if(value)n.textContent=value;if(cls)n.className=cls;return n}
+function link(t,u){if(!/^https:\/\//.test(u))return el('span',t);const a=el('a',t);a.href=u;a.target='_blank';a.rel='noopener noreferrer';return a}
+if(reports){
+const select=document.querySelector('#day');
+for(const date of Object.keys(reports).sort().reverse()){const option=el('option',date);option.value=date;select.append(option)}
+function showDay(){
+const d=reports[select.value];
+document.querySelector('#sources').replaceChildren();
+document.querySelector('nav').replaceChildren();
+document.querySelector('#stamp').textContent='최근 수집 시도　'+d.stamp;
+const ok=Object.values(d.status).filter(s=>!s.error).length;
+document.querySelector('#health').textContent='수집 상태　'+ok+' / '+Object.keys(d.status).length+' 정상'+(ok<Object.keys(d.status).length?'　·　설정 및 오류 확인':'');
+document.querySelector('.status').open=ok===0;
+for(const [name,s] of Object.entries(d.status)){const n=el('section');n.append(el('b',name+'　'),el('span',s.time?'마지막 성공 '+s.time.slice(0,16).replace('T',' ')+' KST':'수집 기록 없음'),el('div',s.error,'warn'));document.querySelector('#sources').append(n)}
+function draw(tab){for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.textContent===tab);
+const grid=document.querySelector('#grid');grid.replaceChildren();
+for(const p of d.panels.filter(p=>tab==='전체'||p.tab===tab)){const a=el('article');a.append(el('div',p.tab,'src'),el('h2',p.title),el('p',p.note));const affected=p.source.split(' + ').filter(s=>d.status[s]?.error);if(affected.length)a.append(el('div',affected.join(' · ')+' 연결 지연 · 마지막 정상 자료가 있으면 표시해요.','warn'));
+if(!p.rows.length)a.append(el('div',affected.length?'표시할 자료가 없어요. 수집 상태를 확인하세요.':'이번 비교 조건에 맞는 항목이 없어요.','empty'));
+const more=el('details');more.append(el('summary','나머지 '+Math.max(0,p.rows.length-4)+'개 보기'));
+p.rows.forEach((r,i)=>{const row=el('div',null,'row'),body=el('div'),title=el('strong');title.append(r.link?link(r.title+' ↗',r.link):el('span',r.title));body.append(title,el('span',r.detail,'desc'));if(r.alt){const x=link(r.alt+' ↗',r.altlink);x.className='alt';body.append(x)}row.append(el('span',String(i+1).padStart(2,'0'),'num'),body);(i<4?a:more).append(row)});if(p.rows.length>4)a.append(more);grid.append(a)}}
+for(const t of ['전체','치지직','유튜브','게임·할인']){const b=el('button',t);b.onclick=()=>draw(t);document.querySelector('nav').append(b)}draw('전체')}
+select.onchange=showDay;showDay()}
+</script></html>
