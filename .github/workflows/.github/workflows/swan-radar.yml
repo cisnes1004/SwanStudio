@@ -1,0 +1,85 @@
+# Swan Radar 자동 수집: PC가 꺼져 있어도 GitHub 서버에서 수집하고 공개 사이트를 갱신해요.
+# 한국 시간 20:50 전체 수집(사이트 갱신), 00:50·12:50·16:50 치지직 시간대 기록. GitHub 사정으로 몇 분~1시간 늦게 시작할 수 있어요.
+name: Swan Radar 자동 수집
+on:
+  schedule:
+    - cron: '50 11 * * *'
+    - cron: '50 3,7,15 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'full = 전체 수집 + 사이트 갱신 / slot = 치지직 시간대 기록만'
+        type: choice
+        options: [full, slot]
+        default: full
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: swan-radar
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '50 11 * * *' && 'full' || 'slot') }}
+      LOCALAPPDATA: ${{ github.workspace }}/radar-data
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: site
+      - uses: actions/checkout@v4
+        with:
+          ref: radar-app
+          path: app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 이전 수집 기록 불러오기
+        working-directory: site
+        run: |
+          mkdir -p "$LOCALAPPDATA/SwanTrendRadar"
+          if git ls-remote --exit-code origin refs/heads/radar-db >/dev/null; then
+            git fetch -q --depth=1 origin radar-db
+            git show FETCH_HEAD:history.db > "$LOCALAPPDATA/SwanTrendRadar/history.db"
+            echo "이전 기록 $(du -h "$LOCALAPPDATA/SwanTrendRadar/history.db" | cut -f1)"
+          else
+            echo "첫 실행: 기록을 새로 시작해요"
+          fi
+      - name: 수집
+        working-directory: app
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python cloud.py "$MODE"
+      - name: 수집 기록 저장
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 기록 파일은 radar-db 브랜치에 커밋 하나로만 덮어써서 저장소가 커지지 않게 해요.
+          cd "$RUNNER_TEMP" && rm -rf db && mkdir db && cd db
+          git init -q && git checkout -q --orphan radar-db
+          cp "$LOCALAPPDATA/SwanTrendRadar/history.db" .
+          git add history.db
+          git -c user.name="Swan Radar" -c user.email="cisnes1004@users.noreply.github.com" commit -qm "radar db $(date '+%F %H:%M KST')"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" radar-db
+      - name: 사이트 갱신
+        if: env.MODE == 'full'
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -q '<title>시스네의 방송 레이더</title>' ../app/최근10일.html
+          if grep -q 'swan-private-report' ../app/최근10일.html; then echo "비공개 리포트는 올리지 않아요"; exit 1; fi
+          for attempt in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp ../app/최근10일.html index.html
+            git add index.html
+            if git diff --cached --quiet; then echo "변경 없음"; break; fi
+            git -c user.name="Swan Radar" -c user.email="cisnes1004@users.noreply.github.com" commit -qm "Update Swan Radar report (cloud)"
+            if git push -q origin HEAD:main; then echo "사이트 파일 갱신"; break; fi
+            sleep 5
+          done
+          # GitHub 기본 토큰으로 올린 변경은 다른 워크플로를 자동 실행하지 않아서 Pages 배포를 직접 요청해요.
+          gh workflow run static.yml --ref main
